@@ -1,0 +1,161 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "CBD商圈",
+        "type": "business",
+        "value": 85000,
+        "category": "high"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [116.478, 39.908]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "中关村",
+        "type": "tech",
+        "value": 68000,
+        "category": "high"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [116.318, 39.988]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "望京",
+        "type": "residential",
+        "value": 52000,
+        "category": "medium"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [116.472, 39.992]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "五道口",
+        "type": "university",
+        "value": 45000,
+        "category": "medium"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [116.338, 39.995]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "国贸",
+        "type": "business",
+        "value": 72000,
+        "category": "high"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [116.470, 39.905]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "三里屯",
+        "type": "commercial",
+        "value": 38000,
+        "category": "medium"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [116.442, 39.938]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "回龙观",
+        "type": "residential",
+        "value": 65000,
+        "category": "high"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [116.345, 40.085]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "亦庄",
+        "type": "industrial",
+        "value": 28000,
+        "category": "low"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [116.520, 39.800]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "西二旗",
+        "type": "tech",
+        "value": 42000,
+        "category": "medium"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [116.285, 40.050]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "方庄",
+        "type": "residential",
+        "value": 35000,
+        "category": "medium"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [116.425, 39.862]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "石景山",
+        "type": "industrial",
+        "value": 18000,
+        "category": "low"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [116.215, 39.905]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "通州新城",
+        "type": "residential",
+        "value": 32000,
+        "category": "medium"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [116.658, 39.902]
+      }
+    }
+  ]
+}

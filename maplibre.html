@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MapLibre 矢量瓦片可视化</title>
+    <!-- MapLibre GL JS -->
+    <link href="https://unpkg.com/maplibre-gl@4.1.0/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@4.1.0/dist/maplibre-gl.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        #map { width: 100vw; height: 100vh; }
+        .maplibregl-ctrl-logo { display: none !important; }
+        
+        /* 加载提示 */
+        #loading {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(255,255,255,0.95); padding: 20px 40px; border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15); z-index: 9999; font-size: 16px; text-align: center;
+        }
+        #loading .spinner {
+            border: 3px solid #f3f3f3; border-top: 3px solid #3b82f6; border-radius: 50%;
+            width: 30px; height: 30px; animation: spin 1s linear infinite; margin: 0 auto 10px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        /* 工具栏 */
+        .toolbar {
+            position: absolute; top: 20px; left: 20px; background: white;
+            border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+            padding: 10px; z-index: 1000; display: flex; flex-direction: column; gap: 8px;
+        }
+        .toolbar button {
+            padding: 10px 16px; border: none; border-radius: 8px; cursor: pointer;
+            font-size: 14px; transition: all 0.2s; display: flex; align-items: center; gap: 6px;
+        }
+        .toolbar button:hover { background: #f0f0f0; }
+        .toolbar button.active { background: #3b82f6; color: white; }
+        
+        /* 样式切换器 */
+        .style-switcher {
+            position: absolute; top: 20px; right: 20px; background: white;
+            border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+            padding: 15px; z-index: 1000; min-width: 200px;
+        }
+        .style-switcher h3 { font-size: 14px; margin-bottom: 12px; color: #333; }
+        .style-option {
+            padding: 10px; border: 2px solid #e0e0e0; border-radius: 8px;
+            margin-bottom: 8px; cursor: pointer; transition: all 0.2s;
+        }
+        .style-option:hover { border-color: #3b82f6; }
+        .style-option.active { border-color: #3b82f6; background: #eff6ff; }
+        .style-option .name { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+        .style-option .desc { font-size: 11px; color: #666; }
+        
+        /* 图层控制 */
+        .layer-control {
+            position: absolute; bottom: 30px; left: 20px; background: white;
+            border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+            padding: 15px; z-index: 1000; min-width: 180px;
+        }
+        .layer-control h3 { font-size: 14px; margin-bottom: 12px; color: #333; }
+        .layer-item { display: flex; align-items: center; gap: 8px; padding: 8px 0; cursor: pointer; }
+        .layer-item input { width: 18px; height: 18px; cursor: pointer; }
+        .layer-item label { font-size: 13px; cursor: pointer; }
+        
+        /* 3D控制 */
+        .pitch-control {
+            position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
+            background: white; border-radius: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+            padding: 10px 20px; z-index: 1000; display: flex; align-items: center; gap: 15px;
+        }
+        .pitch-control label { font-size: 12px; color: #666; }
+        .pitch-control input[type="range"] { width: 150px; cursor: pointer; }
+        .pitch-control span { font-size: 12px; color: #333; min-width: 40px; }
+        
+        /* 图例 */
+        .legend {
+            position: absolute; top: 350px; right: 20px; background: white;
+            border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+            padding: 15px; z-index: 1000; min-width: 150px;
+        }
+        .legend h4 { font-size: 13px; margin-bottom: 10px; color: #333; }
+        .legend-item { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 12px; }
+        .legend-color { width: 20px; height: 14px; border-radius: 3px; border: 1px solid #ddd; }
+        
+        /* 聚合统计 */
+        .cluster-stats {
+            position: absolute; top: 500px; right: 20px; background: white;
+            border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+            padding: 15px; z-index: 1000; min-width: 150px;
+        }
+        .cluster-stats h4 { font-size: 13px; margin-bottom: 10px; color: #333; }
+        .cluster-stats .stat-item { padding: 6px 0; font-size: 12px; border-bottom: 1px solid #f0f0f0; }
+        .cluster-stats .stat-item:last-child { border-bottom: none; }
+        .cluster-stats .stat-item strong { color: #3b82f6; }
+    </style>
+</head>
+<body>
+    <div id="loading">
+        <div class="spinner"></div>
+        <div>正在加载 MapLibre 地图...</div>
+    </div>
+    
+    <div id="map"></div>
+    
+    <!-- 工具栏 -->
+    <div class="toolbar">
+        <button id="btn3D" title="3D视图">🏗️ 3D建筑</button>
+        <button id="btnCluster" class="active" title="聚合视图">📍 聚合显示</button>
+        <button id="btnReset" title="重置视图">🏠 重置</button>
+    </div>
+    
+    <!-- 样式切换器 -->
+    <div class="style-switcher">
+        <h3>🎨 地图样式</h3>
+        <div class="style-option active" data-style="streets">
+            <div class="name">📍 街道图</div>
+            <div class="desc">清晰的街道网络</div>
+        </div>
+        <div class="style-option" data-style="dark">
+            <div class="name">🌙 深色模式</div>
+            <div class="desc">适合夜间使用</div>
+        </div>
+        <div class="style-option" data-style="satellite">
+            <div class="name">🛰️ 卫星影像</div>
+            <div class="desc">真实地形视图</div>
+        </div>
+        <div class="style-option" data-style="outdoors">
+            <div class="name">⛰️ 户外地形</div>
+            <div class="desc">显示地形和自然特征</div>
+        </div>
+    </div>
+    
+    <!-- 图层控制 -->
+    <div class="layer-control">
+        <h3>📂 图层控制</h3>
+        <div class="layer-item">
+            <input type="checkbox" id="layerGeoJSON" checked>
+            <label for="layerGeoJSON">GeoJSON 数据</label>
+        </div>
+        <div class="layer-item">
+            <input type="checkbox" id="layerCluster" checked>
+            <label for="layerCluster">聚合标注</label>
+        </div>
+        <div class="layer-item">
+            <input type="checkbox" id="layerBuilding" checked>
+            <label for="layerBuilding">3D 建筑</label>
+        </div>
+        <div class="layer-item">
+            <input type="checkbox" id="layerHeatmap" checked>
+            <label for="layerHeatmap">热力图</label>
+        </div>
+    </div>
+    
+    <!-- 3D俯仰控制 -->
+    <div class="pitch-control">
+        <label>3D俯仰角:</label>
+        <input type="range" id="pitchSlider" min="0" max="60" value="45">
+        <span id="pitchValue">45°</span>
+    </div>
+    
+    <!-- 图例 -->
+    <div class="legend" id="geojsonLegend">
+        <h4>GDP分级 (亿元)</h4>
+        <div class="legend-item"><span class="legend-color" style="background:#cb181d;"></span><span>> 5000</span></div>
+        <div class="legend-item"><span class="legend-color" style="background:#ef3b2c;"></span><span>3000 - 5000</span></div>
+        <div class="legend-item"><span class="legend-color" style="background:#fb6a4a;"></span><span>1500 - 3000</span></div>
+        <div class="legend-item"><span class="legend-color" style="background:#fc9272;"></span><span>500 - 1500</span></div>
+        <div class="legend-item"><span class="legend-color" style="background:#fee5d9;"></span><span>< 500</span></div>
+    </div>
+    
+    <!-- 聚合统计 -->
+    <div class="cluster-stats" id="clusterStats">
+        <h4>📊 聚合统计</h4>
+        <div class="stat-item">聚合数量: <strong id="clusterCount">0</strong></div>
+        <div class="stat-item">总点数: <strong id="totalPoints">0</strong></div>
+    </div>
+
+    <script>
+        // 全局变量
+        let map;
+        let currentStyle = 'streets';
+        let is3DMode = false;
+        let isClusterMode = true;
+        let districtsData = null;
+        let poiData = null;
+        
+        // 真实GDP和人口数据
+        const realGdpData = {
+            '东城区': { gdp: 3173.8, population: 70.35 },
+            '西城区': { gdp: 5007.3, population: 113.7 },
+            '朝阳区': { gdp: 7374.6, population: 345.2 },
+            '海淀区': { gdp: 9501.2, population: 313.3 },
+            '丰台区': { gdp: 2001.1, population: 201.9 },
+            '石景山区': { gdp: 860.8, population: 54.5 },
+            '通州区': { gdp: 1303.3, population: 184.3 },
+            '顺义区': { gdp: 2073.2, population: 122.9 },
+            '大兴区': { gdp: 3871.7, population: 199.4 },
+            '房山区': { gdp: 861.8, population: 131.2 },
+            '门头沟区': { gdp: 340.9, population: 39.3 },
+            '怀柔区': { gdp: 399.5, population: 44.1 },
+            '平谷区': { gdp: 355.3, population: 45.7 },
+            '密云区': { gdp: 362.5, population: 46.3 },
+            '延庆区': { gdp: 231.8, population: 34.6 }
+        };
+        
+        // 真实POI数据
+        const realPoiData = {
+            "type": "FeatureCollection",
+            "features": [
+                {"type":"Feature","properties":{"name":"故宫博物院","category":"景点","value":98},"geometry":{"type":"Point","coordinates":[116.397389,39.916317]}},
+                {"type":"Feature","properties":{"name":"天安门广场","category":"景点","value":95},"geometry":{"type":"Point","coordinates":[116.39728,39.90869]}},
+                {"type":"Feature","properties":{"name":"王府井步行街","category":"商业","value":90},"geometry":{"type":"Point","coordinates":[116.41939,39.91985]}},
+                {"type":"Feature","properties":{"name":"国贸中心","category":"商业","value":95},"geometry":{"type":"Point","coordinates":[116.4737,39.9085]}},
+                {"type":"Feature","properties":{"name":"三里屯太古里","category":"商业","value":88},"geometry":{"type":"Point","coordinates":[116.4478,39.9395]}},
+                {"type":"Feature","properties":{"name":"中关村科技园","category":"科技","value":96},"geometry":{"type":"Point","coordinates":[116.3176,39.9882]}},
+                {"type":"Feature","properties":{"name":"清华大学","category":"教育","value":98},"geometry":{"type":"Point","coordinates":[116.3265,40.0046]}},
+                {"type":"Feature","properties":{"name":"北京大学","category":"教育","value":97},"geometry":{"type":"Point","coordinates":[116.3122,39.9965]}},
+                {"type":"Feature","properties":{"name":"望京SOHO","category":"商业","value":85},"geometry":{"type":"Point","coordinates":[116.4768,39.9916]}},
+                {"type":"Feature","properties":{"name":"西二旗软件园","category":"科技","value":82},"geometry":{"type":"Point","coordinates":[116.2978,40.0456]}},
+                {"type":"Feature","properties":{"name":"天坛公园","category":"景点","value":92},"geometry":{"type":"Point","coordinates":[116.4066,39.8822]}},
+                {"type":"Feature","properties":{"name":"颐和园","category":"景点","value":96},"geometry":{"type":"Point","coordinates":[116.2755,39.9985]}},
+                {"type":"Feature","properties":{"name":"圆明园遗址公园","category":"景点","value":90},"geometry":{"type":"Point","coordinates":[116.3028,39.9962]}},
+                {"type":"Feature","properties":{"name":"国家体育场(鸟巢)","category":"景点","value":94},"geometry":{"type":"Point","coordinates":[116.4066,39.9963]}},
+                {"type":"Feature","properties":{"name":"国家游泳中心(水立方)","category":"景点","value":92},"geometry":{"type":"Point","coordinates":[116.3998,39.9962]}},
+                {"type":"Feature","properties":{"name":"北京站","category":"交通","value":88},"geometry":{"type":"Point","coordinates":[116.4329,39.9097]}},
+                {"type":"Feature","properties":{"name":"北京西站","category":"交通","value":86},"geometry":{"type":"Point","coordinates":[116.3204,39.8647]}},
+                {"type":"Feature","properties":{"name":"南锣鼓巷","category":"景点","value":89},"geometry":{"type":"Point","coordinates":[116.4198,39.9445]}},
+                {"type":"Feature","properties":{"name":"雍和宫","category":"景点","value":87},"geometry":{"type":"Point","coordinates":[116.4219,39.9494]}},
+                {"type":"Feature","properties":{"name":"朝阳大悦城","category":"商业","value":80},"geometry":{"type":"Point","coordinates":[116.5298,39.9212]}},
+                {"type":"Feature","properties":{"name":"西单购物中心","category":"商业","value":85},"geometry":{"type":"Point","coordinates":[116.3834,39.9194]}},
+                {"type":"Feature","properties":{"name":"五道口购物中心","category":"商业","value":78},"geometry":{"type":"Point","coordinates":[116.3241,40.0028]}},
+                {"type":"Feature","properties":{"name":"国贸三期","category":"商业","value":92},"geometry":{"type":"Point","coordinates":[116.4745,39.9078]}},
+                {"type":"Feature","properties":{"name":"SKP北京","category":"商业","value":94},"geometry":{"type":"Point","coordinates":[116.4402,39.9175]}},
+                {"type":"Feature","properties":{"name":"蓝色港湾","category":"商业","value":82},"geometry":{"type":"Point","coordinates":[116.4665,39.9328]}},
+                {"type":"Feature","properties":{"name":"长城脚下的公社","category":"景点","value":85},"geometry":{"type":"Point","coordinates":[116.0286,40.3231]}},
+                {"type":"Feature","properties":{"name":"首都国际机场","category":"交通","value":96},"geometry":{"type":"Point","coordinates":[116.5876,40.0799]}},
+                {"type":"Feature","properties":{"name":"北京南站","category":"交通","value":88},"geometry":{"type":"Point","coordinates":[116.3805,39.8656]}},
+                {"type":"Feature","properties":{"name":"奥林匹克公园","category":"景点","value":90},"geometry":{"type":"Point","coordinates":[116.3975,40.0028]}},
+                {"type":"Feature","properties":{"name":"798艺术区","category":"景点","value":86},"geometry":{"type":"Point","coordinates":[116.4807,39.9942]}},
+                {"type":"Feature","properties":{"name":"三里屯酒吧街","category":"商业","value":84},"geometry":{"type":"Point","coordinates":[116.4452,39.9408]}},
+                {"type":"Feature","properties":{"name":"万达广场(石景山)","category":"商业","value":78},"geometry":{"type":"Point","coordinates":[116.2244,39.9338]}},
+                {"type":"Feature","properties":{"name":"龙湖天街(大兴)","category":"商业","value":75},"geometry":{"type":"Point","coordinates":[116.3418,39.7786]}},
+                {"type":"Feature","properties":{"name":"通州万达","category":"商业","value":76},"geometry":{"type":"Point","coordinates":[116.6602,39.9031]}},
+                {"type":"Feature","properties":{"name":"顺义奥特莱斯","category":"商业","value":74},"geometry":{"type":"Point","coordinates":[116.6558,40.1442]}},
+                {"type":"Feature","properties":{"name":"国家图书馆","category":"教育","value":88},"geometry":{"type":"Point","coordinates":[116.3223,39.9342]}},
+                {"type":"Feature","properties":{"name":"中国科学院","category":"科技","value":92},"geometry":{"type":"Point","coordinates":[116.3962,39.9988]}},
+                {"type":"Feature","properties":{"name":"中央电视台总部","category":"科技","value":88},"geometry":{"type":"Point","coordinates":[116.4799,39.9065]}},
+                {"type":"Feature","properties":{"name":"北京环球影城","category":"景点","value":94},"geometry":{"type":"Point","coordinates":[116.6805,39.9042]}}
+            ]
+        };
+        
+        // 获取GDP对应的颜色
+        function getGdpColor(gdp) {
+            if (gdp > 5000) return '#cb181d';
+            else if (gdp > 3000) return '#ef3b2c';
+            else if (gdp > 1500) return '#fb6a4a';
+            else if (gdp > 500) return '#fc9272';
+            else return '#fee5d9';
+        }
+        
+        // 初始化地图
+        function initMap() {
+            // 先加载真实的GeoJSON数据
+            loadRealData(function() {
+                map = new maplibregl.Map({
+                    container: 'map',
+                    style: {
+                        version: 8,
+                        sources: {
+                            'amap-tiles': {
+                                type: 'raster',
+                                tiles: ['https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}'],
+                                tileSize: 256,
+                                attribution: '© Amap',
+                                tileSize: 256,
+                                minzoom: 0,
+                                maxzoom: 18
+                            }
+                        },
+                        layers: [
+                            {
+                                id: 'amap-layer',
+                                type: 'raster',
+                                source: 'amap-tiles',
+                                minzoom: 0,
+                                maxzoom: 18
+                            }
+                        ]
+                    },
+                    center: [116.40, 39.95],
+                    zoom: 11,
+                    pitch: 45,
+                    bearing: 0
+                });
+                
+                map.on('load', function() {
+                    // 隐藏加载提示
+                    document.getElementById('loading').style.display = 'none';
+                    
+                    // 添加GeoJSON行政区数据
+                    addDistrictsLayer();
+                    
+                    // 添加聚合图层
+                    addClusterLayer();
+                    
+                    // 添加热力图图层
+                    addHeatmapLayer();
+                    
+                    // 添加模拟3D建筑图层
+                    addBuildingLayer();
+                    
+                    // 更新聚合统计
+                    updateClusterStats();
+                });
+                
+                // 添加导航控件
+                map.addControl(new maplibregl.NavigationControl(), 'top-right');
+                
+                // 添加比例尺
+                map.addControl(new maplibregl.ScaleControl(), 'bottom-left');
+            });
+        }
+        
+        // 加载真实数据
+        function loadRealData(callback) {
+            // 加载北京市行政区GeoJSON数据
+            fetch('https://geo.datav.aliyun.com/areas_v3/bound/110000_full.json')
+            .then(response => response.json())
+            .then(data => {
+                // 合并真实GDP和人口数据
+                data.features.forEach(feature => {
+                    const name = feature.properties.name;
+                    if (realGdpData[name]) {
+                        feature.properties.gdp = realGdpData[name].gdp;
+                        feature.properties.population = realGdpData[name].population;
+                    } else {
+                        feature.properties.gdp = 500;
+                        feature.properties.population = 50;
+                    }
+                });
+                districtsData = data;
+                poiData = realPoiData;
+                callback();
+            })
+            .catch(error => {
+                console.error('加载行政区数据失败:', error);
+                // 使用备用数据
+                districtsData = generateFallbackDistricts();
+                poiData = realPoiData;
+                callback();
+            });
+        }
+        
+        // 生成备用行政区数据
+        function generateFallbackDistricts() {
+            return {
+                "type": "FeatureCollection",
+                "features": [
+                    {"type":"Feature","properties":{"name":"东城区","gdp":3173.8,"population":70.35},
+                        "geometry":{"type":"Polygon","coordinates":[[[116.35,39.90],[116.42,39.90],[116.42,39.96],[116.35,39.96],[116.35,39.90]]]}},
+                    {"type":"Feature","properties":{"name":"西城区","gdp":5007.3,"population":113.7},
+                        "geometry":{"type":"Polygon","coordinates":[[[116.30,39.90],[116.36,39.90],[116.36,39.97],[116.30,39.97],[116.30,39.90]]]}},
+                    {"type":"Feature","properties":{"name":"朝阳区","gdp":7374.6,"population":345.2},
+                        "geometry":{"type":"Polygon","coordinates":[[[116.42,39.85],[116.60,39.85],[116.60,40.05],[116.42,40.05],[116.42,39.85]]]}},
+                    {"type":"Feature","properties":{"name":"海淀区","gdp":9501.2,"population":313.3},
+                        "geometry":{"type":"Polygon","coordinates":[[[116.20,39.90],[116.36,39.90],[116.36,40.10],[116.20,40.10],[116.20,39.90]]]}},
+                    {"type":"Feature","properties":{"name":"丰台区","gdp":2001.1,"population":201.9},
+                        "geometry":{"type":"Polygon","coordinates":[[[116.25,39.80],[116.42,39.80],[116.42,39.92],[116.25,39.92],[116.25,39.80]]]}},
+                    {"type":"Feature","properties":{"name":"石景山区","gdp":860.8,"population":54.5},
+                        "geometry":{"type":"Polygon","coordinates":[[[116.15,39.88],[116.24,39.88],[116.24,39.97],[116.15,39.97],[116.15,39.88]]]}},
+                    {"type":"Feature","properties":{"name":"通州区","gdp":1303.3,"population":184.3},
+                        "geometry":{"type":"Polygon","coordinates":[[[116.58,39.78],[116.78,39.78],[116.78,40.00],[116.58,40.00],[116.58,39.78]]]}},
+                    {"type":"Feature","properties":{"name":"顺义区","gdp":2073.2,"population":122.9},
+                        "geometry":{"type":"Polygon","coordinates":[[[116.55,40.00],[116.78,40.00],[116.78,40.22],[116.55,40.22],[116.55,40.00]]]}},
+                    {"type":"Feature","properties":{"name":"大兴区","gdp":3871.7,"population":199.4},
+                        "geometry":{"type":"Polygon","coordinates":[[[116.25,39.65],[116.48,39.65],[116.48,39.82],[116.25,39.82],[116.25,39.65]]]}},
+                    {"type":"Feature","properties":{"name":"房山区","gdp":861.8,"population":131.2},
+                        "geometry":{"type":"Polygon","coordinates":[[[115.95,39.60],[116.28,39.60],[116.28,39.90],[115.95,39.90],[115.95,39.60]]]}},
+                    {"type":"Feature","properties":{"name":"门头沟区","gdp":340.9,"population":39.3},
+                        "geometry":{"type":"Polygon","coordinates":[[[115.90,39.90],[116.18,39.90],[116.18,40.15],[115.90,40.15],[115.90,39.90]]]}},
+                    {"type":"Feature","properties":{"name":"怀柔区","gdp":399.5,"population":44.1},
+                        "geometry":{"type":"Polygon","coordinates":[[[116.30,40.20],[116.60,40.20],[116.60,40.45],[116.30,40.45],[116.30,40.20]]]}},
+                    {"type":"Feature","properties":{"name":"平谷区","gdp":355.3,"population":45.7},
+                        "geometry":{"type":"Polygon","coordinates":[[[116.70,40.15],[117.00,40.15],[117.00,40.38],[116.70,40.38],[116.70,40.15]]]}},
+                    {"type":"Feature","properties":{"name":"密云区","gdp":362.5,"population":46.3},
+                        "geometry":{"type":"Polygon","coordinates":[[[116.70,40.35],[117.20,40.35],[117.20,40.65],[116.70,40.65],[116.70,40.35]]]}},
+                    {"type":"Feature","properties":{"name":"延庆区","gdp":231.8,"population":34.6},
+                        "geometry":{"type":"Polygon","coordinates":[[[115.75,40.25],[116.15,40.25],[116.15,40.55],[115.75,40.55],[115.75,40.25]]]}}
+                ]
+            };
+        }
+        
+        // 添加GeoJSON行政区图层（数据驱动样式）
+        function addDistrictsLayer() {
+            map.addSource('districts', {
+                type: 'geojson',
+                data: districtsData
+            });
+            
+            // 填充图层（分级设色）
+            map.addLayer({
+                id: 'districts-fill',
+                type: 'fill',
+                source: 'districts',
+                paint: {
+                    // 数据驱动样式：根据GDP属性设置颜色
+                    'fill-color': [
+                        'case',
+                        ['>', ['get', 'gdp'], 5000], '#cb181d',
+                        ['>', ['get', 'gdp'], 3000], '#ef3b2c',
+                        ['>', ['get', 'gdp'], 1500], '#fb6a4a',
+                        ['>', ['get', 'gdp'], 500], '#fc9272',
+                        '#fee5d9'
+                    ],
+                    'fill-opacity': 0.6
+                }
+            });
+            
+            // 边框图层
+            map.addLayer({
+                id: 'districts-outline',
+                type: 'line',
+                source: 'districts',
+                paint: {
+                    'line-color': '#333',
+                    'line-width': 2
+                }
+            });
+            
+            // 标签图层
+            map.addLayer({
+                id: 'districts-label',
+                type: 'symbol',
+                source: 'districts',
+                layout: {
+                    'text-field': ['get', 'name'],
+                    'text-size': 14,
+                    'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
+                    'text-anchor': 'center'
+                },
+                paint: {
+                    'text-color': '#333',
+                    'text-halo-color': '#fff',
+                    'text-halo-width': 2
+                }
+            });
+            
+            // 点击事件
+            map.on('click', 'districts-fill', function(e) {
+                const props = e.features[0].properties;
+                new maplibregl.Popup()
+                    .setLngLat(e.lngLat)
+                    .setHTML(`
+                        <h3>${props.name}</h3>
+                        <p>GDP: ${props.gdp} 亿元</p>
+                        <p>人口: ${props.population} 万</p>
+                    `)
+                    .addTo(map);
+            });
+            
+            // 鼠标样式
+            map.on('mouseenter', 'districts-fill', function() {
+                map.getCanvas().style.cursor = 'pointer';
+            });
+            map.on('mouseleave', 'districts-fill', function() {
+                map.getCanvas().style.cursor = '';
+            });
+        }
+        
+        // 添加聚合图层
+        function addClusterLayer() {
+            map.addSource('poi-points', {
+                type: 'geojson',
+                data: enhancePoiData(poiData),
+                cluster: true,
+                clusterMaxZoom: 15,
+                clusterRadius: 45
+            });
+            
+            // 聚合圆圈 - 更真实的颜色渐变
+            map.addLayer({
+                id: 'clusters',
+                type: 'circle',
+                source: 'poi-points',
+                filter: ['has', 'point_count'],
+                paint: {
+                    'circle-color': [
+                        'step',
+                        ['get', 'point_count'],
+                        '#4CAF50',   // 绿色 (< 5)
+                        5, '#8BC34A', // 浅绿 (5-10)
+                        10, '#FFC107', // 黄色 (10-20)
+                        20, '#FF9800', // 橙色 (20-30)
+                        30, '#F44336'  // 红色 (> 30)
+                    ],
+                    'circle-radius': [
+                        'interpolate',
+                        ['linear'],
+                        ['get', 'point_count'],
+                        1, 15,
+                        10, 25,
+                        20, 35,
+                        30, 45,
+                        50, 55
+                    ],
+                    'circle-stroke-width': 3,
+                    'circle-stroke-color': '#ffffff',
+                    'circle-stroke-opacity': 0.9,
+                    'circle-opacity': 0.85
+                }
+            });
+            
+            // 聚合光晕效果
+            map.addLayer({
+                id: 'clusters-glow',
+                type: 'circle',
+                source: 'poi-points',
+                filter: ['has', 'point_count'],
+                paint: {
+                    'circle-color': [
+                        'step',
+                        ['get', 'point_count'],
+                        'rgba(76, 175, 80, 0.3)',
+                        5, 'rgba(139, 195, 74, 0.3)',
+                        10, 'rgba(255, 193, 7, 0.3)',
+                        20, 'rgba(255, 152, 0, 0.3)',
+                        30, 'rgba(244, 67, 54, 0.3)'
+                    ],
+                    'circle-radius': [
+                        'interpolate',
+                        ['linear'],
+                        ['get', 'point_count'],
+                        1, 25,
+                        10, 40,
+                        30, 60
+                    ],
+                    'circle-opacity': 0.5
+                }
+            });
+            
+            // 聚合数量标签
+            map.addLayer({
+                id: 'cluster-count',
+                type: 'symbol',
+                source: 'poi-points',
+                filter: ['has', 'point_count'],
+                layout: {
+                    'text-field': '{point_count_abbreviated}',
+                    'text-font': ['DIN Offc Pro Bold', 'Arial Unicode MS Bold'],
+                    'text-size': [
+                        'interpolate',
+                        ['linear'],
+                        ['get', 'point_count'],
+                        1, 10,
+                        10, 12,
+                        30, 14
+                    ],
+                    'text-anchor': 'center'
+                },
+                paint: {
+                    'text-color': '#ffffff',
+                    'text-halo-color': 'rgba(0,0,0,0.5)',
+                    'text-halo-width': 2
+                }
+            });
+            
+            // 未聚合的点位 - 根据类别显示不同颜色
+            map.addLayer({
+                id: 'unclustered-point',
+                type: 'circle',
+                source: 'poi-points',
+                filter: ['!', ['has', 'point_count']],
+                paint: {
+                    'circle-color': [
+                        'match',
+                        ['get', 'category'],
+                        '景点', '#E91E63',      // 粉色
+                        '商业', '#FF5722',      // 橙色
+                        '教育', '#00BCD4',      // 青色
+                        '科技', '#9C27B0',      // 紫色
+                        '交通', '#FF9800',      // 深橙
+                        '#607D8B'               // 默认灰色
+                    ],
+                    'circle-radius': [
+                        'interpolate',
+                        ['linear'],
+                        ['get', 'value'],
+                        50, 5,
+                        100, 10
+                    ],
+                    'circle-stroke-width': 2,
+                    'circle-stroke-color': '#ffffff',
+                    'circle-opacity': 0.9
+                }
+            });
+            
+            // 点位标签 - 仅在高缩放级别显示
+            map.addLayer({
+                id: 'unclustered-label',
+                type: 'symbol',
+                source: 'poi-points',
+                filter: ['all', ['!', ['has', 'point_count']], ['>=', ['zoom'], 13]],
+                layout: {
+                    'text-field': ['get', 'name'],
+                    'text-size': 11,
+                    'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'],
+                    'text-offset': [0, 1.2],
+                    'text-anchor': 'top',
+                    'text-max-width': 10
+                },
+                paint: {
+                    'text-color': '#333333',
+                    'text-halo-color': '#ffffff',
+                    'text-halo-width': 2,
+                    'text-opacity': 0.9
+                }
+            });
+            
+            // 点击聚合点放大并显示统计
+            map.on('click', 'clusters', function(e) {
+                const features = map.queryRenderedFeatures(e.point, { layers: ['clusters'] });
+                const clusterId = features[0].properties.cluster_id;
+                const pointCount = features[0].properties.point_count;
+                
+                map.getSource('poi-points').getClusterExpansionZoom(clusterId, function(err, zoom) {
+                    if (err) return;
+                    map.easeTo({
+                        center: features[0].geometry.coordinates,
+                        zoom: zoom,
+                        duration: 800
+                    });
+                });
+                
+                // 显示聚合点统计信息
+                new maplibregl.Popup()
+                    .setLngLat(e.lngLat)
+                    .setHTML(`<h4>📍 聚合区域</h4><p>包含 <strong>${pointCount}</strong> 个地点</p>`)
+                    .addTo(map);
+            });
+            
+            // 点击点位显示详情
+            map.on('click', 'unclustered-point', function(e) {
+                const props = e.features[0].properties;
+                const categoryIcon = {
+                    '景点': '🏛️',
+                    '商业': '🏬',
+                    '教育': '🎓',
+                    '科技': '💻',
+                    '交通': '🚆'
+                };
+                new maplibregl.Popup({ offset: [0, -10] })
+                    .setLngLat(e.lngLat)
+                    .setHTML(`
+                        <h3>${categoryIcon[props.category] || '📍'} ${props.name}</h3>
+                        <p><strong>类别:</strong> ${props.category}</p>
+                        <p><strong>热度值:</strong> ${props.value}/100</p>
+                    `)
+                    .addTo(map);
+            });
+            
+            // 鼠标样式
+            map.on('mouseenter', 'clusters', function() {
+                map.getCanvas().style.cursor = 'pointer';
+            });
+            map.on('mouseleave', 'clusters', function() {
+                map.getCanvas().style.cursor = '';
+            });
+            map.on('mouseenter', 'unclustered-point', function() {
+                map.getCanvas().style.cursor = 'pointer';
+            });
+            map.on('mouseleave', 'unclustered-point', function() {
+                map.getCanvas().style.cursor = '';
+            });
+            
+            // 更新聚合统计
+            map.on('render', updateClusterStats);
+        }
+        
+        // 增强POI数据 - 根据建筑物分布优化
+        function enhancePoiData(baseData) {
+            const enhancedData = JSON.parse(JSON.stringify(baseData));
+            
+            // 根据建筑物分布区域生成更真实的POI数据
+            const zones = [
+                // CBD区域 - 高密度商业和办公
+                { center: [116.47, 39.91], radius: 0.035, count: 12, category: '商业', baseValue: 85 },
+                // 中关村 - 科技和教育
+                { center: [116.32, 39.99], radius: 0.04, count: 10, category: '科技', baseValue: 80 },
+                // 望京 - 商业和科技
+                { center: [116.48, 39.99], radius: 0.035, count: 8, category: '商业', baseValue: 75 },
+                // 金融街 - 金融和商业
+                { center: [116.36, 39.92], radius: 0.025, count: 6, category: '商业', baseValue: 82 },
+                // 王府井-西单 - 商业密集
+                { center: [116.40, 39.92], radius: 0.03, count: 8, category: '商业', baseValue: 88 },
+                // 奥林匹克区域 - 景点和商业
+                { center: [116.40, 40.00], radius: 0.04, count: 6, category: '景点', baseValue: 80 },
+                // 西二旗 - 科技公司
+                { center: [116.30, 40.05], radius: 0.03, count: 6, category: '科技', baseValue: 78 },
+                // 通州新城 - 新兴商业
+                { center: [116.65, 39.90], radius: 0.04, count: 4, category: '商业', baseValue: 70 }
+            ];
+            
+            // 商业名称池
+            const commercialNames = ['购物中心', '大厦', '广场', '中心', '商城', '百货', '商业街', '步行街'];
+            const techNames = ['科技大厦', '研发中心', '总部', '软件园', '创新中心', '科技园'];
+            const attractionNames = ['公园', '广场', '景点', '博物馆', '文化中心'];
+            
+            const additionalPois = [];
+            let poiId = 1;
+            
+            zones.forEach(zone => {
+                const namePool = zone.category === '商业' ? commercialNames : 
+                               zone.category === '科技' ? techNames : attractionNames;
+                
+                for (let i = 0; i < zone.count; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const r = Math.random() * zone.radius;
+                    const lng = zone.center[0] + Math.cos(angle) * r;
+                    const lat = zone.center[1] + Math.sin(angle) * r;
+                    const value = Math.round(zone.baseValue + Math.random() * 15);
+                    const name = `${zone.category}${namePool[Math.floor(Math.random() * namePool.length)]}${poiId++}`;
+                    
+                    additionalPois.push({
+                        type: 'Feature',
+                        properties: { name, category: zone.category, value },
+                        geometry: { type: 'Point', coordinates: [lng, lat] }
+                    });
+                }
+            });
+            
+            // 添加标志性点位
+            const landmarks = [
+                {"type":"Feature","properties":{"name":"国贸CBD核心区","category":"商业","value":98},"geometry":{"type":"Point","coordinates":[116.473,39.908]}},
+                {"type":"Feature","properties":{"name":"中关村核心区","category":"科技","value":95},"geometry":{"type":"Point","coordinates":[116.318,39.990]}},
+                {"type":"Feature","properties":{"name":"望京商圈","category":"商业","value":90},"geometry":{"type":"Point","coordinates":[116.478,39.992]}},
+                {"type":"Feature","properties":{"name":"金融街核心","category":"商业","value":92},"geometry":{"type":"Point","coordinates":[116.360,39.920]}},
+                {"type":"Feature","properties":{"name":"王府井商圈","category":"商业","value":96},"geometry":{"type":"Point","coordinates":[116.420,39.920]}},
+                {"type":"Feature","properties":{"name":"奥林匹克中心区","category":"景点","value":94},"geometry":{"type":"Point","coordinates":[116.400,40.000]}},
+                {"type":"Feature","properties":{"name":"西二旗软件园","category":"科技","value":88},"geometry":{"type":"Point","coordinates":[116.298,40.046]}}
+            ];
+            
+            enhancedData.features = enhancedData.features.concat(additionalPois, landmarks);
+            return enhancedData;
+        }
+        
+        // 添加热力图图层
+        function addHeatmapLayer() {
+            // 生成结合建筑物分布的热力图数据
+            const heatmapData = generateHeatmapDataFromBuildings();
+            
+            map.addSource('poi-heatmap', {
+                type: 'geojson',
+                data: heatmapData
+            });
+            
+            // 热力图基础层
+            map.addLayer({
+                id: 'heatmap-layer',
+                type: 'heatmap',
+                source: 'poi-heatmap',
+                maxzoom: 15,
+                paint: {
+                    // 根据综合权重调整热力图权重
+                    'heatmap-weight': [
+                        'interpolate',
+                        ['linear'],
+                        ['get', 'weight'],
+                        0, 0.1,
+                        20, 0.4,
+                        50, 0.7,
+                        100, 1.0
+                    ],
+                    // 强度随缩放级别变化
+                    'heatmap-intensity': [
+                        'interpolate',
+                        ['linear'],
+                        ['zoom'],
+                        8, 0.4,
+                        12, 0.8,
+                        15, 1.2
+                    ],
+                    // 更真实的热力图颜色渐变 - 蓝色到红色
+                    'heatmap-color': [
+                        'interpolate',
+                        ['linear'],
+                        ['heatmap-density'],
+                        0, 'rgba(10, 30, 60, 0)',
+                        0.1, 'rgba(20, 50, 100, 0.4)',
+                        0.2, 'rgba(30, 80, 140, 0.5)',
+                        0.3, 'rgba(50, 120, 180, 0.6)',
+                        0.4, 'rgba(80, 150, 200, 0.7)',
+                        0.5, 'rgba(120, 180, 220, 0.75)',
+                        0.6, 'rgba(200, 200, 150, 0.8)',
+                        0.7, 'rgba(230, 180, 100, 0.85)',
+                        0.8, 'rgba(250, 140, 80, 0.9)',
+                        0.9, 'rgba(255, 90, 60, 0.95)',
+                        1, 'rgba(255, 40, 30, 1)'
+                    ],
+                    // 半径随缩放级别变化
+                    'heatmap-radius': [
+                        'interpolate',
+                        ['linear'],
+                        ['zoom'],
+                        8, 25,
+                        10, 35,
+                        12, 45,
+                        15, 55
+                    ],
+                    // 透明度控制
+                    'heatmap-opacity': [
+                        'interpolate',
+                        ['linear'],
+                        ['zoom'],
+                        8, 0.35,
+                        12, 0.55,
+                        15, 0.75
+                    ]
+                }
+            });
+            
+            // 添加热力图边界模糊效果
+            map.addLayer({
+                id: 'heatmap-glow',
+                type: 'heatmap',
+                source: 'poi-heatmap',
+                maxzoom: 15,
+                paint: {
+                    'heatmap-weight': ['get', 'weight'],
+                    'heatmap-intensity': 0.25,
+                    'heatmap-color': [
+                        'interpolate',
+                        ['linear'],
+                        ['heatmap-density'],
+                        0, 'rgba(50, 80, 150, 0)',
+                        0.5, 'rgba(100, 120, 200, 0.2)',
+                        1, 'rgba(150, 100, 100, 0.3)'
+                    ],
+                    'heatmap-radius': [
+                        'interpolate',
+                        ['linear'],
+                        ['zoom'],
+                        8, 45,
+                        12, 65,
+                        15, 85
+                    ],
+                    'heatmap-opacity': 0.4
+                }
+            });
+        }
+        
+        // 根据建筑物分布生成热力图数据
+        function generateHeatmapDataFromBuildings() {
+            const buildingData = generateBuildingData();
+            const enhancedPoiData = enhancePoiData(poiData);
+            
+            const features = [];
+            
+            // 添加建筑物热力点 - 根据高度加权
+            buildingData.features.forEach(building => {
+                const height = building.properties.height || 10;
+                const zone = building.properties.zone || 'Residential';
+                
+                // 根据区域和高度计算权重
+                let zoneWeight = 1;
+                if (zone === 'CBD') zoneWeight = 1.5;
+                else if (zone === 'Landmark') zoneWeight = 2.0;
+                else if (zone === 'Financial Street') zoneWeight = 1.4;
+                else if (zone === 'Zhongguancun') zoneWeight = 1.3;
+                else if (zone === 'Wangjing') zoneWeight = 1.2;
+                else if (zone === 'Wangfujing' || zone === 'Xidan') zoneWeight = 1.3;
+                
+                // 高度权重
+                const heightWeight = Math.min(height / 100, 2);
+                
+                // 综合权重
+                const weight = Math.round(height * zoneWeight * heightWeight);
+                
+                // 获取建筑中心点
+                const coords = building.geometry.coordinates[0];
+                const centerLng = coords.reduce((sum, c) => sum + c[0], 0) / coords.length;
+                const centerLat = coords.reduce((sum, c) => sum + c[1], 0) / coords.length;
+                
+                features.push({
+                    type: 'Feature',
+                    properties: { 
+                        weight, 
+                        type: 'building',
+                        height,
+                        zone 
+                    },
+                    geometry: { type: 'Point', coordinates: [centerLng, centerLat] }
+                });
+            });
+            
+            // 添加POI热力点 - 根据价值加权
+            enhancedPoiData.features.forEach(poi => {
+                const value = poi.properties.value || 50;
+                const category = poi.properties.category || 'other';
+                
+                // 类别权重
+                let categoryWeight = 1;
+                if (category === '商业') categoryWeight = 1.4;
+                else if (category === '景点') categoryWeight = 1.2;
+                else if (category === '科技') categoryWeight = 1.1;
+                
+                const weight = Math.round(value * categoryWeight);
+                
+                features.push({
+                    type: 'Feature',
+                    properties: { 
+                        weight, 
+                        type: 'poi',
+                        category,
+                        value 
+                    },
+                    geometry: poi.geometry
+                });
+            });
+            
+            return { type: 'FeatureCollection', features };
+        }
+        
+        // 添加3D建筑图层
+        function addBuildingLayer() {
+            // 创建真实的北京建筑数据
+            const buildingData = generateBuildingData();
+            
+            map.addSource('buildings', {
+                type: 'geojson',
+                data: buildingData
+            });
+            
+            // 3D拉伸建筑 - 基于高度的渐变颜色
+            map.addLayer({
+                id: 'buildings-3d',
+                type: 'fill-extrusion',
+                source: 'buildings',
+                paint: {
+                    'fill-extrusion-color': [
+                        'interpolate',
+                        ['linear'],
+                        ['get', 'height'],
+                        0, '#a8a8a8',
+                        30, '#c0c0c0',
+                        60, '#d0d0d0',
+                        100, '#e8e8e8',
+                        150, '#f5f5f5',
+                        200, '#ffffff',
+                        300, '#f0f8ff',
+                        500, '#e6f2ff'
+                    ],
+                    'fill-extrusion-height': ['get', 'height'],
+                    'fill-extrusion-base': 0,
+                    'fill-extrusion-opacity': 0.85,
+                    'fill-extrusion-color-transition': { duration: 300 },
+                    'fill-extrusion-height-transition': { duration: 500 }
+                }
+            });
+            
+            // 添加建筑边框
+            map.addLayer({
+                id: 'buildings-outline',
+                type: 'line',
+                source: 'buildings',
+                paint: {
+                    'line-color': '#666666',
+                    'line-width': 0.5,
+                    'line-opacity': 0.3
+                }
+            });
+            
+            // 建筑点击事件
+            map.on('click', 'buildings-3d', function(e) {
+                const props = e.features[0].properties;
+                const name = props.name || '建筑';
+                new maplibregl.Popup()
+                    .setLngLat(e.lngLat)
+                    .setHTML(`
+                        <h3>${name}</h3>
+                        <p>高度: ${props.height} 米</p>
+                        <p>区域: ${props.zone}</p>
+                    `)
+                    .addTo(map);
+            });
+            
+            // 鼠标样式
+            map.on('mouseenter', 'buildings-3d', function() {
+                map.getCanvas().style.cursor = 'pointer';
+            });
+            map.on('mouseleave', 'buildings-3d', function() {
+                map.getCanvas().style.cursor = '';
+            });
+        }
+        
+        // 生成真实的北京建筑数据
+        function generateBuildingData() {
+            const buildings = { type: 'FeatureCollection', features: [] };
+            
+            // 定义北京主要区域的建筑分布
+            const zones = [
+                // 国贸CBD - 高楼密集区
+                { name: 'CBD', center: [116.47, 39.91], radius: 0.03, density: 0.8, heightRange: [80, 330], color: '#4a90d9' },
+                // 中关村 - 科技园区
+                { name: 'Zhongguancun', center: [116.32, 39.99], radius: 0.04, density: 0.6, heightRange: [40, 150], color: '#5cb85c' },
+                // 望京 - 新兴商务区
+                { name: 'Wangjing', center: [116.48, 39.99], radius: 0.035, density: 0.7, heightRange: [50, 200], color: '#f0ad4e' },
+                // 金融街 - 金融区
+                { name: 'Financial Street', center: [116.36, 39.92], radius: 0.025, density: 0.75, heightRange: [60, 180], color: '#d9534f' },
+                // 王府井 - 商业区
+                { name: 'Wangfujing', center: [116.42, 39.92], radius: 0.02, density: 0.7, heightRange: [30, 120], color: '#9b59b6' },
+                // 西单 - 商业区
+                { name: 'Xidan', center: [116.37, 39.91], radius: 0.015, density: 0.65, heightRange: [40, 100], color: '#3498db' },
+                // 奥林匹克区域
+                { name: 'Olympic', center: [116.40, 40.00], radius: 0.04, density: 0.5, heightRange: [20, 80], color: '#1abc9c' },
+                // 普通住宅区 - 低密度
+                { name: 'Residential', center: [116.35, 39.85], radius: 0.08, density: 0.3, heightRange: [10, 35], color: '#e0e0e0' },
+                // 通州新城
+                { name: 'Tongzhou', center: [116.65, 39.90], radius: 0.05, density: 0.4, heightRange: [20, 100], color: '#34495e' },
+                // 西二旗
+                { name: 'Xierqi', center: [116.30, 40.05], radius: 0.025, density: 0.55, heightRange: [30, 80], color: '#16a085' }
+            ];
+            
+            // 生成各区域建筑
+            zones.forEach(zone => {
+                const numBuildings = Math.floor(zone.density * 60);
+                for (let i = 0; i < numBuildings; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const r = Math.random() * zone.radius;
+                    const lng = zone.center[0] + Math.cos(angle) * r;
+                    const lat = zone.center[1] + Math.sin(angle) * r;
+                    const size = 0.0008 + Math.random() * 0.0025;
+                    const height = zone.heightRange[0] + Math.random() * (zone.heightRange[1] - zone.heightRange[0]);
+                    
+                    buildings.features.push({
+                        type: 'Feature',
+                        properties: { 
+                            height: Math.round(height),
+                            zone: zone.name,
+                            color: zone.color
+                        },
+                        geometry: {
+                            type: 'Polygon',
+                            coordinates: [[
+                                [lng, lat],
+                                [lng + size, lat],
+                                [lng + size, lat + size * 0.8],
+                                [lng, lat + size * 0.8],
+                                [lng, lat]
+                            ]]
+                        }
+                    });
+                }
+            });
+            
+            // 添加一些标志性超高层建筑
+            const landmarks = [
+                { name: '国贸三期', lng: 116.4745, lat: 39.9078, height: 330, width: 0.0015, depth: 0.0012 },
+                { name: '中国尊', lng: 116.4731, lat: 39.9153, height: 528, width: 0.0018, depth: 0.0015 },
+                { name: '中央电视台总部', lng: 116.4799, lat: 39.9065, height: 234, width: 0.003, depth: 0.002 },
+                { name: '北京银泰中心', lng: 116.4685, lat: 39.9095, height: 249, width: 0.0012, depth: 0.001 },
+                { name: '望京SOHO', lng: 116.4768, lat: 39.9916, height: 200, width: 0.002, depth: 0.0015 },
+                { name: '中国国际贸易中心', lng: 116.4715, lat: 39.9082, height: 155, width: 0.0018, depth: 0.0015 },
+                { name: '中关村软件园', lng: 116.2978, lat: 40.0456, height: 120, width: 0.0025, depth: 0.002 }
+            ];
+            
+            landmarks.forEach(landmark => {
+                buildings.features.push({
+                    type: 'Feature',
+                    properties: { 
+                        height: landmark.height,
+                        name: landmark.name,
+                        zone: 'Landmark',
+                        color: '#c0c0c0'
+                    },
+                    geometry: {
+                        type: 'Polygon',
+                        coordinates: [[
+                            [landmark.lng, landmark.lat],
+                            [landmark.lng + landmark.width, landmark.lat],
+                            [landmark.lng + landmark.width, landmark.lat + landmark.depth],
+                            [landmark.lng, landmark.lat + landmark.depth],
+                            [landmark.lng, landmark.lat]
+                        ]]
+                    }
+                });
+            });
+            
+            return buildings;
+        }
+        
+        // 更新聚合统计
+        function updateClusterStats() {
+            const source = map.getSource('poi-points');
+            if (!source) return;
+            
+            try {
+                const stats = source._data?.features?.length || 0;
+                document.getElementById('totalPoints').textContent = stats;
+                
+                // 统计聚合数量
+                let clusterCount = 0;
+                map.eachLayer(layer => {
+                    if (layer.id === 'clusters') {
+                        clusterCount++;
+                    }
+                });
+                
+                // 尝试获取聚合数量
+                const features = map.queryRenderedFeatures({ layers: ['clusters'] });
+                document.getElementById('clusterCount').textContent = features.length || '...';
+            } catch (e) {
+                console.log('更新统计中...');
+            }
+        }
+        
+        // 切换样式
+        function changeStyle(styleType) {
+            currentStyle = styleType;
+            const tiles = {
+                streets: 'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}',
+                dark: 'https://wprd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=7&x={x}&y={y}&z={z}',
+                satellite: 'https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}',
+                outdoors: 'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}'
+            };
+            
+            map.getSource('amap-tiles').tiles = [tiles[styleType]];
+            map.triggerRepaint();
+            
+            // 更新按钮状态
+            document.querySelectorAll('.style-option').forEach(el => {
+                el.classList.toggle('active', el.dataset.style === styleType);
+            });
+        }
+        
+        // 切换3D建筑模式
+        function toggle3DMode() {
+            is3DMode = !is3DMode;
+            const btn = document.getElementById('btn3D');
+            
+            if (is3DMode) {
+                map.easeTo({ pitch: 60, bearing: -20 });
+                btn.classList.add('active');
+                document.getElementById('pitchSlider').value = 60;
+                document.getElementById('pitchValue').textContent = '60°';
+            } else {
+                map.easeTo({ pitch: 0, bearing: 0 });
+                btn.classList.remove('active');
+                document.getElementById('pitchSlider').value = 0;
+                document.getElementById('pitchValue').textContent = '0°';
+            }
+        }
+        
+        // 切换聚合模式
+        function toggleClusterMode() {
+            isClusterMode = !isClusterMode;
+            const btn = document.getElementById('btnCluster');
+            
+            const visibility = isClusterMode ? 'visible' : 'none';
+            map.setLayoutProperty('clusters', 'visibility', visibility);
+            map.setLayoutProperty('cluster-count', 'visibility', visibility);
+            map.setLayoutProperty('unclustered-point', 'visibility', visibility);
+            map.setLayoutProperty('unclustered-label', 'visibility', visibility);
+            
+            btn.classList.toggle('active', isClusterMode);
+        }
+        
+        // 重置视图
+        function resetView() {
+            map.easeTo({
+                center: [116.40, 39.95],
+                zoom: 11,
+                pitch: 45,
+                bearing: 0,
+                duration: 1000
+            });
+        }
+        
+        // 控制图层可见性
+        function setupLayerControls() {
+            document.getElementById('layerGeoJSON').addEventListener('change', function() {
+                const visibility = this.checked ? 'visible' : 'none';
+                map.setLayoutProperty('districts-fill', 'visibility', visibility);
+                map.setLayoutProperty('districts-outline', 'visibility', visibility);
+                map.setLayoutProperty('districts-label', 'visibility', visibility);
+            });
+            
+            document.getElementById('layerCluster').addEventListener('change', function() {
+                const visibility = this.checked ? 'visible' : 'none';
+                map.setLayoutProperty('clusters', 'visibility', visibility);
+                map.setLayoutProperty('cluster-count', 'visibility', visibility);
+                map.setLayoutProperty('unclustered-point', 'visibility', visibility);
+                map.setLayoutProperty('unclustered-label', 'visibility', visibility);
+            });
+            
+            document.getElementById('layerBuilding').addEventListener('change', function() {
+                const visibility = this.checked ? 'visible' : 'none';
+                map.setLayoutProperty('buildings-3d', 'visibility', visibility);
+            });
+            
+            document.getElementById('layerHeatmap').addEventListener('change', function() {
+                const visibility = this.checked ? 'visible' : 'none';
+                map.setLayoutProperty('heatmap-layer', 'visibility', visibility);
+            });
+        }
+        
+        // 初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            initMap();
+            
+            // 工具栏按钮事件
+            document.getElementById('btn3D').addEventListener('click', toggle3DMode);
+            document.getElementById('btnCluster').addEventListener('click', toggleClusterMode);
+            document.getElementById('btnReset').addEventListener('click', resetView);
+            
+            // 样式切换
+            document.querySelectorAll('.style-option').forEach(el => {
+                el.addEventListener('click', function() {
+                    changeStyle(this.dataset.style);
+                });
+            });
+            
+            // 俯仰角滑块
+            document.getElementById('pitchSlider').addEventListener('input', function() {
+                const pitch = parseInt(this.value);
+                map.easeTo({ pitch: pitch });
+                document.getElementById('pitchValue').textContent = pitch + '°';
+            });
+            
+            // 图层控制
+            setupLayerControls();
+        });
+    </script>
+</body>
+</html>

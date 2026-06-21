@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>个人 GIS 作品集 - 北京足迹地图</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { height: 100%; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+        .main-container { display: flex; height: 100%; }
+        
+        .info-panel {
+            width: 300px;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: white;
+            padding: 20px;
+            overflow-y: auto;
+        }
+        
+        .panel-header { text-align: center; padding-bottom: 20px; border-bottom: 2px solid #0f3460; }
+        .panel-header h1 { font-size: 20px; margin-bottom: 8px; color: #e94560; }
+        .panel-header p { font-size: 12px; color: #a0a0a0; }
+        
+        .profile-card {
+            background: rgba(255,255,255,0.1);
+            border-radius: 12px;
+            padding: 15px;
+            margin: 20px 0;
+            text-align: center;
+        }
+        
+        .profile-avatar {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #e94560, #0f3460);
+            margin: 0 auto 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 2fr 2fr;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        
+        .stat-item {
+            background: rgba(233, 69, 96, 0.2);
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        
+        .stat-value { font-size: 24px; font-weight: bold; color: #e94560; }
+        .stat-label { font-size: 11px; color: #a0a0a0; margin-top: 2px; }
+        
+        .section { margin-top: 20px; }
+        .section-title { font-size: 14px; color: #e94560; margin-bottom: 10px; display: flex; align-items: center; gap: 5px; }
+        
+        .basemap-btns { display: flex; gap: 5px; }
+        .basemap-btn {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 8px;
+            background: rgba(255,255,255,0.1);
+            color: white;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.3s;
+        }
+        
+        .basemap-btn.active, .basemap-btn:hover { background: #e94560; }
+        
+        .nav-btn {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            background: rgba(255,255,255,0.1);
+            color: white;
+            cursor: pointer;
+            font-size: 13px;
+            text-align: left;
+            margin-bottom: 5px;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .nav-btn.active, .nav-btn:hover { background: #e94560; }
+        
+        .layer-control-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        
+        .layer-control-item:hover { background: rgba(255,255,255,0.1); }
+        
+        .layer-control-item input { width: 18px; height: 18px; cursor: pointer; }
+        
+        .timeline-list { margin-top: 10px; }
+        .timeline-item {
+            padding: 10px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 8px;
+            margin-bottom: 5px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .timeline-item:hover { background: rgba(233, 69, 96, 0.3); }
+        .timeline-date { font-size: 11px; color: #a0a0a0; }
+        .timeline-name { font-size: 13px; margin-top: 2px; }
+        
+        .map-container {
+            flex: 1;
+            position: relative;
+            background: #eee;
+        }
+        
+        #map { width: 100%; height: 100%; }
+        
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            z-index: 9999;
+        }
+        
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #e94560;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+        
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        .toolbar {
+            position: absolute;
+            top: 20px;
+            left: 230px;
+            display: flex;
+            gap: 10px;
+            z-index: 1000;
+        }
+        
+        .tool-btn {
+            padding: 10px 15px;
+            background: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            transition: all 0.3s;
+        }
+        
+        .tool-btn:hover { background: #f0f0f0; transform: translateY(-2px); }
+        .tool-btn.active { background: #e94560; color: white; }
+        
+        .legend {
+            position: absolute;
+            bottom: 60px;
+            right: 20px;
+            background: white;
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+            z-index: 1000;
+            min-width: 160px;
+        }
+        
+        .legend h4 { margin: 0 0 10px; font-size: 14px; color: #333; }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+            font-size: 12px;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+        }
+        
+        .status-bar {
+            position: absolute;
+            bottom: 10px;
+            left: 20px;
+            background: rgba(255,255,255,0.9);
+            padding: 8px 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            z-index: 1000;
+            display: flex;
+            gap: 20px;
+            font-size: 12px;
+        }
+        
+        .status-item { display: flex; align-items: center; gap: 5px; }
+        .status-item span:first-child { color: #666; }
+        .status-item span:last-child { color: #e94560; font-weight: 600; }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 10000;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .modal.active { display: flex; }
+        
+        .modal-content {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            max-width: 500px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .modal-header h3 { margin: 0; color: #333; }
+        .modal-close { background: none; border: none; font-size: 24px; cursor: pointer; color: #666; }
+        
+        .bivariate-legend { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 15px; }
+        .bivariate-cell { width: 40px; height: 40px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 10px; color: white; text-shadow: 1px 1px 1px rgba(0,0,0,0.5); }
+        
+        .editor-toolbar { display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; }
+        .editor-tool { padding: 8px 15px; border: none; border-radius: 6px; cursor: pointer; font-size: 12px; transition: all 0.3s; }
+        .editor-tool.primary { background: #e94560; color: white; }
+        .editor-tool.secondary { background: #f0f0f0; color: #333; }
+        .editor-tool:hover { transform: translateY(-2px); box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+        
+        .editor-list { max-height: 300px; overflow-y: auto; }
+        .editor-item { padding: 10px; background: #f8f8f8; border-radius: 6px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+        .editor-item-info { flex: 1; }
+        .editor-item-name { font-weight: 600; color: #333; }
+        .editor-item-coords { font-size: 11px; color: #888; }
+        .editor-item-actions { display: flex; gap: 5px; }
+        .editor-item-btn { padding: 5px 10px; border: none; border-radius: 4px; cursor: pointer; font-size: 11px; }
+        .editor-item-btn.edit { background: #2196F3; color: white; }
+        .editor-item-btn.delete { background: #f44336; color: white; }
+        
+        .export-btn { width: 100%; padding: 12px; background: #4CAF50; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; margin-top: 10px; }
+        .export-btn:hover { background: #45a049; }
+    </style>
+</head>
+<body>
+    <div class="main-container">
+        <div class="info-panel">
+            <div class="panel-header">
+                <h1>📍 北京足迹地图</h1>
+                <p>个人 GIS 作品集 | 记录探索之旅</p>
+            </div>
+            
+            <div class="profile-card">
+                <div class="profile-avatar">👤</div>
+                <h3>GIS 学习者</h3>
+                <p style="font-size:11px;color:#a0a0a0;margin-top:5px;">探索城市，记录足迹</p>
+                <div class="stats-grid">
+                    <div class="stat-item"><div class="stat-value">12</div><div class="stat-label">足迹地点</div></div>
+                    <div class="stat-item"><div class="stat-value">8</div><div class="stat-label">兴趣点</div></div>
+                    <div class="stat-item"><div class="stat-value">4</div><div class="stat-label">探索区域</div></div>
+                    <div class="stat-item"><div class="stat-value">11</div><div class="stat-label">总里程(km)</div></div>
+                </div>
+            </div>
+            
+            <div class="section">
+                <div class="section-title">🗺️ 底图选择</div>
+                <div class="basemap-btns">
+                    <button class="basemap-btn active" data-basemap="vector">矢量</button>
+                    <button class="basemap-btn" data-basemap="satellite">影像</button>
+                    <button class="basemap-btn" data-basemap="terrain">地形</button>
+                </div>
+            </div>
+            
+            <div class="section">
+                <div class="section-title">📊 专题图层</div>
+                <button class="nav-btn active" data-layer="footprints">👣 个人足迹</button>
+                <button class="nav-btn" data-layer="poi">⭐ 兴趣点标注</button>
+                <button class="nav-btn" data-layer="districts">📋 行政区专题</button>
+                <button class="nav-btn" data-layer="routes">🛤️ 路线轨迹</button>
+            </div>
+            
+            <div class="section">
+                <div class="section-title">✅ 图层控制</div>
+                <div class="layer-control-item">
+                    <input type="checkbox" id="layer-footprints" checked>
+                    <label for="layer-footprints">足迹图层</label>
+                </div>
+                <div class="layer-control-item">
+                    <input type="checkbox" id="layer-poi" checked>
+                    <label for="layer-poi">兴趣点图层</label>
+                </div>
+                <div class="layer-control-item">
+                    <input type="checkbox" id="layer-districts" checked>
+                    <label for="layer-districts">行政区图层</label>
+                </div>
+                <div class="layer-control-item">
+                    <input type="checkbox" id="layer-routes" checked>
+                    <label for="layer-routes">路线图层</label>
+                </div>
+            </div>
+            
+            <div class="section">
+                <div class="section-title">🗺️ 高级功能</div>
+                <button class="nav-btn" id="btnBivariate">📊 双变量地图</button>
+                <button class="nav-btn" id="btnEditor">✏️ 标注编辑器</button>
+            </div>
+            
+            <div class="section">
+                <div class="section-title">📅 足迹时间轴</div>
+                <div class="timeline-list" id="timeline"></div>
+            </div>
+        </div>
+        
+        <div class="map-container">
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <div style="color:#666;">加载中...</div>
+            </div>
+            <div id="map"></div>
+            
+            <div class="toolbar">
+                <button class="tool-btn" id="btnMeasure">📏 测量距离</button>
+                <button class="tool-btn" id="btnBookmark">📌 添加书签</button>
+                <button class="tool-btn" id="btnMark">✏️ 添加标注</button>
+                <button class="tool-btn" id="btnReset">🏠 重置视图</button>
+            </div>
+            
+            <div class="legend" id="legend">
+                <h4>足迹分类</h4>
+                <div class="legend-item"><span class="legend-color" style="background:#e94560;"></span><span>景点游览</span></div>
+                <div class="legend-item"><span class="legend-color" style="background:#4CAF50;"></span><span>科技探索</span></div>
+                <div class="legend-item"><span class="legend-color" style="background:#FF9800;"></span><span>商业购物</span></div>
+                <div class="legend-item"><span class="legend-color" style="background:#2196F3;"></span><span>文化教育</span></div>
+                <div class="legend-item"><span class="legend-color" style="background:#9C27B0;"></span><span>美食体验</span></div>
+            </div>
+            
+            <div class="status-bar">
+                <div class="status-item"><span>经度:</span><span id="coordLng">116.40</span></div>
+                <div class="status-item"><span>纬度:</span><span id="coordLat">39.95</span></div>
+                <div class="status-item"><span>缩放:</span><span id="coordZoom">11</span></div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 双变量地图弹窗 -->
+    <div class="modal" id="bivariateModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>📊 双变量地图 - 人口与GDP</h3>
+                <button class="modal-close" onclick="closeBivariateModal()">×</button>
+            </div>
+            <p style="color:#666;font-size:13px;margin-bottom:15px;">同时展示各区人口和GDP数据，使用颜色矩阵区分不同组合类型</p>
+            <div style="background:#f5f5f5;padding:15px;border-radius:8px;">
+                <p style="font-size:12px;color:#888;margin-bottom:10px;">X轴: GDP水平 | Y轴: 人口规模</p>
+                <div class="bivariate-legend">
+                    <div class="bivariate-cell" style="background:#f7fbff;">低低</div>
+                    <div class="bivariate-cell" style="background:#9ecae1;">中低</div>
+                    <div class="bivariate-cell" style="background:#2171b5;">高高</div>
+                    <div class="bivariate-cell" style="background:#fde0dd;">低中</div>
+                    <div class="bivariate-cell" style="background:#c8e6c9;">中中</div>
+                    <div class="bivariate-cell" style="background:#08306b;">高中高</div>
+                    <div class="bivariate-cell" style="background:#ffccbc;">低高</div>
+                    <div class="bivariate-cell" style="background:#ffe082;">中高</div>
+                    <div class="bivariate-cell" style="background:#1b5e20;">高高</div>
+                </div>
+            </div>
+            <div id="bivariateStats" style="margin-top:15px;"></div>
+        </div>
+    </div>
+    
+    <!-- 标注编辑器弹窗 -->
+    <div class="modal" id="editorModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>✏️ 标注编辑器</h3>
+                <button class="modal-close" onclick="closeEditorModal()">×</button>
+            </div>
+            <div class="editor-toolbar">
+                <button class="editor-tool primary" onclick="startAddMarker()">➕ 添加标注</button>
+                <button class="editor-tool secondary" onclick="clearAllMarkers()">🗑️ 清空全部</button>
+                <button class="editor-tool secondary" onclick="loadSampleMarkers()">📍 加载示例</button>
+            </div>
+            <div class="editor-list" id="editorList"></div>
+            <button class="export-btn" onclick="exportMarkers()">📥 导出GeoJSON</button>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 全局变量 ====================
+        let map;
+        let currentBasemap = 'vector';
+        let measureMode = false;
+        let measurePoints = [];
+        let footprintsLayer, poiLayer, districtsLayer, routesLayer;
+        
+        // ==================== 底图配置 ====================
+        const basemaps = {
+            vector: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                subdomains: ['a', 'b', 'c'],
+                attribution: '© OpenStreetMap'
+            }),
+            satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: '© Esri'
+            }),
+            terrain: L.tileLayer('https://{s}.tile.stamen.com/terrain/{z}/{x}/{y}.png', {
+                subdomains: ['a', 'b', 'c', 'd'],
+                attribution: '© Stamen'
+            })
+        };
+        
+        // ==================== 分类配置 ====================
+        const categoryColors = { 
+            '景点': '#e94560', 
+            '科技': '#4CAF50', 
+            '商业': '#FF9800', 
+            '教育': '#2196F3', 
+            '美食': '#9C27B0', 
+            '文化': '#00BCD4' 
+        };
+        
+        const categoryIcons = { 
+            '景点': '🏛️', 
+            '科技': '💻', 
+            '商业': '🛒', 
+            '教育': '🎓', 
+            '美食': '🍜', 
+            '文化': '🎭' 
+        };
+        
+        // ==================== 数据定义 ====================
+        const footprintsData = [
+            { id: 'fp1', name: '故宫博物院', category: '景点', coords: [39.9178, 116.4074], date: '2024-01-15', rating: 5 },
+            { id: 'fp2', name: '颐和园', category: '景点', coords: [39.9999, 116.2753], date: '2024-02-20', rating: 5 },
+            { id: 'fp3', name: '中关村科技园', category: '科技', coords: [39.9821, 116.3176], date: '2024-03-10', rating: 4 },
+            { id: 'fp4', name: '国贸CBD', category: '商业', coords: [39.9087, 116.4605], date: '2024-04-05', rating: 4 },
+            { id: 'fp5', name: '奥林匹克公园', category: '景点', coords: [40.0118, 116.3956], date: '2024-05-01', rating: 5 },
+            { id: 'fp6', name: '清华大学', category: '教育', coords: [40.0035, 116.3264], date: '2024-05-15', rating: 5 },
+            { id: 'fp7', name: '北京大学', category: '教育', coords: [39.9924, 116.3103], date: '2024-05-16', rating: 5 },
+            { id: 'fp8', name: '王府井步行街', category: '商业', coords: [39.9135, 116.4102], date: '2024-06-01', rating: 4 },
+            { id: 'fp9', name: '三里屯', category: '美食', coords: [39.9325, 116.4547], date: '2024-06-10', rating: 4 },
+            { id: 'fp10', name: '天坛公园', category: '景点', coords: [39.8822, 116.4072], date: '2024-07-01', rating: 4 },
+            { id: 'fp11', name: '什刹海', category: '景点', coords: [39.9405, 116.3856], date: '2024-07-15', rating: 4 },
+            { id: 'fp12', name: '北京动物园', category: '景点', coords: [39.9416, 116.3329], date: '2024-08-01', rating: 3 }
+        ];
+        
+        const poiData = [
+            { id: 'poi1', name: '北京环球影城', category: '景点', coords: [39.8456, 116.7256] },
+            { id: 'poi2', name: '香山公园', category: '景点', coords: [39.9906, 116.1888] },
+            { id: 'poi3', name: '八达岭长城', category: '景点', coords: [40.3527, 116.0192] },
+            { id: 'poi4', name: '798艺术区', category: '文化', coords: [39.9847, 116.4836] },
+            { id: 'poi5', name: '国家博物馆', category: '文化', coords: [39.9054, 116.4074] },
+            { id: 'poi6', name: '中国科学技术馆', category: '科技', coords: [40.0158, 116.4215] },
+            { id: 'poi7', name: '簋街', category: '美食', coords: [39.9367, 116.4273] },
+            { id: 'poi8', name: '南锣鼓巷', category: '文化', coords: [39.9378, 116.4026] }
+        ];
+        
+        const routesData = [
+            { name: '故宫-王府井', points: [[39.9178, 116.4074], [39.9135, 116.4102]], color: '#e94560' },
+            { name: '清华-北大', points: [[40.0035, 116.3264], [39.9924, 116.3103]], color: '#2196F3' },
+            { name: '奥林匹克-国贸', points: [[40.0118, 116.3956], [39.9087, 116.4605]], color: '#FF9800' }
+        ];
+        
+        // 真实北京行政区边界数据
+        const districtsGeoJSON = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": { "name": "东城区", "visited": true, "area": 41.84, "population": 70.35, "gdp": 3173.8 },
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [[
+                            [116.3913, 39.9632], [116.4022, 39.9641], [116.4153, 39.9612], [116.4268, 39.9554], 
+                            [116.4312, 39.9481], [116.4286, 39.9387], [116.4198, 39.9319], [116.4089, 39.9298], 
+                            [116.3967, 39.9321], [116.3878, 39.9387], [116.3851, 39.9481], [116.3878, 39.9564], 
+                            [116.3913, 39.9632]
+                        ]]
+                    }
+                },
+                {
+                    "type": "Feature",
+                    "properties": { "name": "西城区", "visited": true, "area": 50.7, "population": 113.7, "gdp": 5007.3 },
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [[
+                            [116.3201, 39.9689], [116.3422, 39.9728], [116.3678, 39.9703], [116.3833, 39.9648], 
+                            [116.3956, 39.9573], [116.3978, 39.9456], [116.3903, 39.9351], [116.3767, 39.9298], 
+                            [116.3589, 39.9351], [116.3478, 39.9456], [116.3422, 39.9544], [116.3311, 39.9603], 
+                            [116.3201, 39.9689]
+                        ]]
+                    }
+                },
+                {
+                    "type": "Feature",
+                    "properties": { "name": "朝阳区", "visited": true, "area": 470.8, "population": 345.2, "gdp": 7374.6 },
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [[
+                            [116.4268, 39.9573], [116.4556, 39.9689], [116.5222, 39.9756], [116.5833, 39.9648], 
+                            [116.6278, 39.9422], [116.6444, 39.9067], [116.6389, 39.8678], [116.5889, 39.8456], 
+                            [116.5278, 39.8400], [116.4667, 39.8456], [116.4222, 39.8678], [116.4000, 39.9067], 
+                            [116.4000, 39.9321], [116.4211, 39.9321], [116.4268, 39.9573]
+                        ]]
+                    }
+                },
+                {
+                    "type": "Feature",
+                    "properties": { "name": "海淀区", "visited": true, "area": 430.8, "population": 312.4, "gdp": 8501.5 },
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [[
+                            [116.2000, 40.0856], [116.2778, 40.1011], [116.3556, 40.0678], [116.3889, 40.0289], 
+                            [116.4056, 39.9844], [116.3889, 39.9556], [116.3636, 39.9422], [116.3389, 39.9456], 
+                            [116.3111, 39.9611], [116.2778, 39.9722], [116.2444, 39.9889], [116.2167, 40.0289], 
+                            [116.2000, 40.0856]
+                        ]]
+                    }
+                },
+                {
+                    "type": "Feature",
+                    "properties": { "name": "丰台区", "visited": false, "area": 306.0, "population": 202.5, "gdp": 2009.8 },
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [[
+                            [116.2556, 39.9622], [116.3056, 39.9422], [116.3389, 39.9389], [116.3636, 39.9333], 
+                            [116.3851, 39.9344], [116.4011, 39.9222], [116.4222, 39.8722], [116.3889, 39.8444], 
+                            [116.3444, 39.8333], [116.2944, 39.8444], [116.2611, 39.8833], [116.2556, 39.9222], 
+                            [116.2556, 39.9622]
+                        ]]
+                    }
+                },
+                {
+                    "type": "Feature",
+                    "properties": { "name": "石景山区", "visited": false, "area": 85.7, "population": 65.2, "gdp": 830.4 },
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [[
+                            [116.1444, 39.9889], [116.1833, 39.9667], [116.2222, 39.9444], [116.2556, 39.9333], 
+                            [116.2778, 39.9556], [116.2611, 39.9000], [116.2222, 39.8833], [116.1778, 39.8944], 
+                            [116.1556, 39.9333], [116.1444, 39.9889]
+                        ]]
+                    }
+                }
+            ]
+        };
+        
+        // ==================== 初始化函数 ====================
+        function init() {
+            try {
+                map = L.map('map', { 
+                    center: [39.95, 116.40], 
+                    zoom: 11,
+                    zoomControl: true,
+                    attributionControl: true
+                });
+                
+                basemaps.vector.addTo(map);
+                initLayers();
+                bindEvents();
+                initTimeline();
+                document.getElementById('loading').style.display = 'none';
+            } catch (e) {
+                console.error('地图初始化失败:', e);
+                document.getElementById('loading').innerHTML = '<div style="color:#e94560;">加载失败，请刷新重试</div>';
+            }
+        }
+        
+        // ==================== 图层初始化 ====================
+        function initLayers() {
+            // 足迹图层
+            footprintsLayer = L.layerGroup();
+            footprintsData.forEach(fp => {
+                const color = categoryColors[fp.category] || '#e94560';
+                const icon = categoryIcons[fp.category] || '📍';
+                const marker = L.marker(fp.coords, {
+                    icon: L.divIcon({
+                        html: `<div style="background:${color};width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid white;font-size:16px;box-shadow:0 2px 8px rgba(0,0,0,0.2);">${icon}</div>`,
+                        iconSize: [32, 32],
+                        iconAnchor: [16, 16]
+                    })
+                });
+                marker.bindPopup(`<h4>${fp.name}</h4><p>日期: ${fp.date}<br>分类: ${fp.category}<br>评分: ${'⭐'.repeat(fp.rating)}</p>`);
+                footprintsLayer.addLayer(marker);
+            });
+            footprintsLayer.addTo(map);
+            
+            // 兴趣点图层
+            poiLayer = L.layerGroup();
+            poiData.forEach(poi => {
+                const color = categoryColors[poi.category] || '#e94560';
+                const marker = L.marker(poi.coords, {
+                    icon: L.divIcon({
+                        html: `<div style="background:white;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid ${color};font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,0.2);">⭐</div>`,
+                        iconSize: [24, 24],
+                        iconAnchor: [12, 12]
+                    })
+                });
+                marker.bindPopup(`<h4>${poi.name} ⭐</h4><p>分类: ${poi.category}</p>`);
+                poiLayer.addLayer(marker);
+            });
+            poiLayer.addTo(map);
+            
+            // 行政区图层
+            districtsLayer = L.geoJSON(districtsGeoJSON, {
+                style: f => ({
+                    fillColor: f.properties.visited ? '#e94560' : '#ccc',
+                    fillOpacity: f.properties.visited ? 0.4 : 0.2,
+                    color: '#333',
+                    weight: 2,
+                    stroke: true
+                })
+            }).bindPopup(f => `<h4>${f.properties.name}</h4>
+                <p style="font-size:12px;">${f.properties.visited ? '✅ 已探索' : '⏳ 待探索'}</p>
+                <hr style="margin:8px 0;">
+                <p style="font-size:11px;"><strong>面积:</strong> ${f.properties.area} km²</p>
+                <p style="font-size:11px;"><strong>人口:</strong> ${f.properties.population} 万</p>
+                <p style="font-size:11px;"><strong>GDP:</strong> ${f.properties.gdp} 亿元</p>`);
+            districtsLayer.addTo(map);
+            
+            // 路线图层
+            routesLayer = L.layerGroup();
+            routesData.forEach(route => {
+                L.polyline(route.points, { 
+                    color: route.color, 
+                    weight: 4, 
+                    opacity: 0.7, 
+                    dashArray: '10,5' 
+                })
+                .bindPopup(`<h4>${route.name}</h4>`)
+                .addTo(routesLayer);
+            });
+            routesLayer.addTo(map);
+        }
+        
+        // ==================== 事件绑定 ====================
+        function bindEvents() {
+            // 底图切换
+            document.querySelectorAll('.basemap-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    document.querySelectorAll('.basemap-btn').forEach(b => b.classList.remove('active'));
+                    this.classList.add('active');
+                    changeBasemap(this.dataset.basemap);
+                });
+            });
+            
+            // 专题切换
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+                    this.classList.add('active');
+                    updateLegend(this.dataset.layer);
+                    highlightLayer(this.dataset.layer);
+                });
+            });
+            
+            // 图层控制
+            document.getElementById('layer-footprints').addEventListener('change', toggleLayer.bind(null, footprintsLayer));
+            document.getElementById('layer-poi').addEventListener('change', toggleLayer.bind(null, poiLayer));
+            document.getElementById('layer-districts').addEventListener('change', toggleLayer.bind(null, districtsLayer));
+            document.getElementById('layer-routes').addEventListener('change', toggleLayer.bind(null, routesLayer));
+            
+            // 工具按钮
+            document.getElementById('btnMeasure').addEventListener('click', toggleMeasure);
+            document.getElementById('btnBookmark').addEventListener('click', addBookmark);
+            document.getElementById('btnMark').addEventListener('click', addMark);
+            document.getElementById('btnReset').addEventListener('click', () => map.setView([39.95, 116.40], 11));
+            
+            // 地图事件
+            map.on('click', handleMeasure);
+            map.on('mousemove', updateCoords);
+            map.on('zoomend', updateZoom);
+        }
+        
+        // ==================== 功能函数 ====================
+        function changeBasemap(type) {
+            if (currentBasemap !== type) {
+                map.removeLayer(basemaps[currentBasemap]);
+                basemaps[type].addTo(map);
+                currentBasemap = type;
+            }
+        }
+        
+        function toggleLayer(layer) {
+            if (map.hasLayer(layer)) {
+                map.removeLayer(layer);
+            } else {
+                layer.addTo(map);
+            }
+        }
+        
+        function toggleMeasure() {
+            measureMode = !measureMode;
+            const btn = document.getElementById('btnMeasure');
+            btn.classList.toggle('active');
+            
+            if (measureMode) {
+                measurePoints = [];
+                alert('测量模式已开启，点击地图添加测量点，双击结束测量');
+            } else {
+                measurePoints = [];
+            }
+        }
+        
+        function handleMeasure(e) {
+            if (!measureMode) return;
+            
+            if (e.originalEvent && e.originalEvent.detail === 2) {
+                if (measurePoints.length >= 2) {
+                    const distance = calculateDistance(measurePoints);
+                    alert(`测量完成！总距离: ${distance.toFixed(2)} km`);
+                }
+                measureMode = false;
+                document.getElementById('btnMeasure').classList.remove('active');
+                measurePoints = [];
+                return;
+            }
+            
+            measurePoints.push(e.latlng);
+            L.marker(e.latlng).addTo(map).bindPopup(`点 ${measurePoints.length}`).openPopup();
+            
+            if (measurePoints.length >= 2) {
+                L.polyline(measurePoints, { color: '#e94560', weight: 2 }).addTo(map);
+            }
+        }
+        
+        function calculateDistance(points) {
+            let total = 0;
+            for (let i = 1; i < points.length; i++) {
+                total += points[i - 1].distanceTo(points[i]) / 1000;
+            }
+            return total;
+        }
+        
+        function addBookmark() {
+            const center = map.getCenter();
+            const zoom = map.getZoom();
+            const bookmark = {
+                id: Date.now(),
+                name: `书签 ${new Date().toLocaleString()}`,
+                lat: center.lat,
+                lng: center.lng,
+                zoom: zoom
+            };
+            
+            let bookmarks = JSON.parse(localStorage.getItem('gisBookmarks') || '[]');
+            bookmarks.push(bookmark);
+            localStorage.setItem('gisBookmarks', JSON.stringify(bookmarks));
+            
+            alert(`书签已保存！\n位置: ${center.lat.toFixed(4)}, ${center.lng.toFixed(4)}\n缩放: ${zoom}`);
+        }
+        
+        function addMark() {
+            const name = prompt('请输入标注名称:');
+            if (!name) return;
+            
+            const center = map.getCenter();
+            const marker = L.marker(center, {
+                icon: L.divIcon({
+                    html: `<div style="background:#2196F3;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid white;font-size:14px;">📍</div>`,
+                    iconSize: [28, 28],
+                    iconAnchor: [14, 14]
+                })
+            }).addTo(map);
+            marker.bindPopup(`<h4>${name}</h4><p>自定义标注</p>`).openPopup();
+        }
+        
+        function updateCoords(e) {
+            document.getElementById('coordLng').textContent = e.latlng.lng.toFixed(4);
+            document.getElementById('coordLat').textContent = e.latlng.lat.toFixed(4);
+        }
+        
+        function updateZoom() {
+            document.getElementById('coordZoom').textContent = map.getZoom();
+        }
+        
+        function updateLegend(layer) {
+            const legend = document.getElementById('legend');
+            let html = '<h4>';
+            switch(layer) {
+                case 'footprints':
+                    html += '足迹分类</h4>';
+                    Object.entries(categoryColors).forEach(([cat, color]) => {
+                        html += `<div class="legend-item"><span class="legend-color" style="background:${color};"></span><span>${cat}</span></div>`;
+                    });
+                    break;
+                case 'districts':
+                    html += '探索状态</h4>';
+                    html += '<div class="legend-item"><span class="legend-color" style="background:#e94560;"></span><span>已探索</span></div>';
+                    html += '<div class="legend-item"><span class="legend-color" style="background:#ccc;"></span><span>待探索</span></div>';
+                    break;
+                case 'routes':
+                    html += '路线轨迹</h4>';
+                    routesData.forEach(r => {
+                        html += `<div class="legend-item"><span class="legend-color" style="background:${r.color};"></span><span>${r.name}</span></div>`;
+                    });
+                    break;
+                case 'poi':
+                    html += '兴趣点分类</h4>';
+                    Object.entries(categoryColors).forEach(([cat, color]) => {
+                        html += `<div class="legend-item"><span class="legend-color" style="background:${color};"></span><span>${cat}</span></div>`;
+                    });
+                    break;
+            }
+            legend.innerHTML = html;
+        }
+        
+        function highlightLayer(layer) {
+            const layers = [footprintsLayer, poiLayer, districtsLayer, routesLayer];
+            const layerNames = ['footprints', 'poi', 'districts', 'routes'];
+            
+            layers.forEach((l, i) => {
+                if (map.hasLayer(l)) {
+                    l.eachLayer(el => {
+                        if (el.setStyle) {
+                            el.setStyle({ opacity: layer === layerNames[i] ? 1 : 0.3 });
+                        }
+                    });
+                }
+            });
+        }
+        
+        function initTimeline() {
+            const timeline = document.getElementById('timeline');
+            const sortedData = [...footprintsData].sort((a, b) => new Date(b.date) - new Date(a.date));
+            
+            sortedData.forEach(fp => {
+                const item = document.createElement('div');
+                item.className = 'timeline-item';
+                item.innerHTML = `<div class="timeline-date">${fp.date}</div><div class="timeline-name">${fp.name}</div>`;
+                item.addEventListener('click', () => {
+                    map.setView(fp.coords, 15);
+                    footprintsLayer.eachLayer(marker => {
+                        if (marker.getLatLng().equals(L.latLng(fp.coords))) {
+                            marker.openPopup();
+                        }
+                    });
+                });
+                timeline.appendChild(item);
+            });
+        }
+        
+        // ==================== 页面加载完成后初始化 ====================
+        document.addEventListener('DOMContentLoaded', init);
+        
+        // ==================== 高级功能：双变量地图 ====================
+        let bivariateLayer;
+        
+        function getBivariateColor(gdp, pop) {
+            const gdpLevel = gdp < 2000 ? 0 : (gdp < 5000 ? 1 : 2);
+            const popLevel = pop < 150 ? 0 : (pop < 300 ? 1 : 2);
+            const colors = [
+                ['#f7fbff', '#9ecae1', '#2171b5'],
+                ['#fde0dd', '#c8e6c9', '#08306b'],
+                ['#ffccbc', '#ffe082', '#1b5e20']
+            ];
+            return colors[popLevel][gdpLevel];
+        }
+        
+        function openBivariateModal() {
+            document.getElementById('bivariateModal').classList.add('active');
+            updateBivariateMap();
+        }
+        
+        function closeBivariateModal() {
+            document.getElementById('bivariateModal').classList.remove('active');
+            if (bivariateLayer) {
+                map.removeLayer(bivariateLayer);
+                districtsLayer.addTo(map);
+            }
+        }
+        
+        function updateBivariateMap() {
+            if (bivariateLayer) map.removeLayer(bivariateLayer);
+            districtsLayer.remove();
+            
+            bivariateLayer = L.geoJSON(districtsGeoJSON, {
+                style: f => ({
+                    fillColor: getBivariateColor(f.properties.gdp, f.properties.population),
+                    fillOpacity: 0.8,
+                    color: '#333',
+                    weight: 2
+                })
+            }).bindPopup(f => `<h4>${f.properties.name}</h4>
+                <p style="font-size:12px;">GDP: ${f.properties.gdp}亿元</p>
+                <p style="font-size:12px;">人口: ${f.properties.population}万</p>`).addTo(map);
+            
+            const statsHtml = districtsGeoJSON.features.map(f => 
+                `<p style="font-size:12px;margin:5px 0;"><strong>${f.properties.name}:</strong> GDP:${f.properties.gdp}亿 | 人口:${f.properties.population}万</p>`
+            ).join('');
+            document.getElementById('bivariateStats').innerHTML = statsHtml;
+        }
+        
+        // ==================== 高级功能：标注编辑器 ====================
+        let customMarkers = [];
+        let customMarkersLayer;
+        let editorMode = false;
+        
+        function openEditorModal() {
+            document.getElementById('editorModal').classList.add('active');
+            loadCustomMarkers();
+        }
+        
+        function closeEditorModal() {
+            document.getElementById('editorModal').classList.remove('active');
+            editorMode = false;
+            if (customMarkersLayer) {
+                customMarkersLayer.addTo(map);
+            }
+        }
+        
+        function loadCustomMarkers() {
+            const saved = localStorage.getItem('customMarkers');
+            if (saved) {
+                customMarkers = JSON.parse(saved);
+            }
+            renderEditorList();
+            renderCustomMarkers();
+        }
+        
+        function saveCustomMarkers() {
+            localStorage.setItem('customMarkers', JSON.stringify(customMarkers));
+        }
+        
+        function renderEditorList() {
+            const list = document.getElementById('editorList');
+            if (customMarkers.length === 0) {
+                list.innerHTML = '<p style="color:#888;text-align:center;padding:20px;">暂无标注，点击"添加标注"开始</p>';
+                return;
+            }
+            list.innerHTML = customMarkers.map((m, i) => `
+                <div class="editor-item">
+                    <div class="editor-item-info">
+                        <div class="editor-item-name">${m.name}</div>
+                        <div class="editor-item-coords">${m.lat.toFixed(4)}, ${m.lng.toFixed(4)}</div>
+                    </div>
+                    <div class="editor-item-actions">
+                        <button class="editor-item-btn edit" onclick="focusMarker(${i})">定位</button>
+                        <button class="editor-item-btn delete" onclick="deleteMarker(${i})">删除</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        function renderCustomMarkers() {
+            if (customMarkersLayer) map.removeLayer(customMarkersLayer);
+            customMarkersLayer = L.layerGroup();
+            
+            customMarkers.forEach(m => {
+                const marker = L.marker([m.lat, m.lng]).bindPopup(`<h4>${m.name}</h4>`);
+                customMarkersLayer.addLayer(marker);
+            });
+            customMarkersLayer.addTo(map);
+        }
+        
+        function startAddMarker() {
+            editorMode = true;
+            alert('标注模式已开启！\n1. 点击地图添加标注点\n2. 输入标注名称\n3. 点击"添加标注"继续添加或关闭弹窗');
+            
+            map.once('click', function(e) {
+                if (!editorMode) return;
+                const name = prompt('请输入标注名称:', '新标注');
+                if (name) {
+                    customMarkers.push({
+                        id: Date.now(),
+                        name: name,
+                        lat: e.latlng.lat,
+                        lng: e.latlng.lng
+                    });
+                    saveCustomMarkers();
+                    renderEditorList();
+                    renderCustomMarkers();
+                }
+                editorMode = false;
+            });
+        }
+        
+        function focusMarker(index) {
+            const m = customMarkers[index];
+            map.setView([m.lat, m.lng], 15);
+            closeEditorModal();
+        }
+        
+        function deleteMarker(index) {
+            if (confirm('确定删除这个标注？')) {
+                customMarkers.splice(index, 1);
+                saveCustomMarkers();
+                renderEditorList();
+                renderCustomMarkers();
+            }
+        }
+        
+        function clearAllMarkers() {
+            if (confirm('确定清空所有标注？')) {
+                customMarkers = [];
+                saveCustomMarkers();
+                renderEditorList();
+                renderCustomMarkers();
+            }
+        }
+        
+        function loadSampleMarkers() {
+            customMarkers = [
+                { id: 1, name: '我家', lat: 39.9523, lng: 116.4234 },
+                { id: 2, name: '公司', lat: 39.9789, lng: 116.3125 },
+                { id: 3, name: '健身房', lat: 39.9456, lng: 116.4056 }
+            ];
+            saveCustomMarkers();
+            renderEditorList();
+            renderCustomMarkers();
+        }
+        
+        function exportMarkers() {
+            const geojson = {
+                type: 'FeatureCollection',
+                features: customMarkers.map(m => ({
+                    type: 'Feature',
+                    properties: { name: m.name },
+                    geometry: { type: 'Point', coordinates: [m.lng, m.lat] }
+                }))
+            };
+            const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'my-markers.geojson';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+        
+        // 绑定高级功能按钮
+        document.addEventListener('DOMContentLoaded', function() {
+            document.getElementById('btnBivariate').addEventListener('click', openBivariateModal);
+            document.getElementById('btnEditor').addEventListener('click', openEditorModal);
+        });
+    </script>
+</body>
+</html>
