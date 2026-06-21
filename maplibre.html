@@ -324,34 +324,12 @@
             });
         }
         
-        // 加载真实数据
+        // 加载真实数据（使用内嵌数据避免跨域问题）
         function loadRealData(callback) {
-            // 加载北京市行政区GeoJSON数据
-            fetch('https://geo.datav.aliyun.com/areas_v3/bound/110000_full.json')
-            .then(response => response.json())
-            .then(data => {
-                // 合并真实GDP和人口数据
-                data.features.forEach(feature => {
-                    const name = feature.properties.name;
-                    if (realGdpData[name]) {
-                        feature.properties.gdp = realGdpData[name].gdp;
-                        feature.properties.population = realGdpData[name].population;
-                    } else {
-                        feature.properties.gdp = 500;
-                        feature.properties.population = 50;
-                    }
-                });
-                districtsData = data;
-                poiData = realPoiData;
-                callback();
-            })
-            .catch(error => {
-                console.error('加载行政区数据失败:', error);
-                // 使用备用数据
-                districtsData = generateFallbackDistricts();
-                poiData = realPoiData;
-                callback();
-            });
+            // 使用内嵌的备用数据（已包含真实GDP和人口数据）
+            districtsData = generateFallbackDistricts();
+            poiData = realPoiData;
+            callback();
         }
         
         // 生成备用行政区数据

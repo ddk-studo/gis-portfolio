@@ -6,10 +6,10 @@
 
 ## 文件说明
 
-- `portfolio.html` - 主作品集页面（Leaflet 地图）
-- `index.html` - Leaflet 基础地图示例
-- `app.js` - GeoJSON 专题地图（分级设色图）
-- `maplibre.html` - MapLibre 矢量瓦片可视化
+- `portfolio.html` - **主作品集页面**（核心功能）
+- `index.html` - 重定向页面（自动跳转到作品集）
+- `app.js` - Leaflet GeoJSON 专题地图（分级设色图）
+- `maplibre.html` - MapLibre 矢量瓦片可视化（3D建筑/聚合/热力图）
 
 ## 功能特性
 
@@ -38,51 +38,17 @@
 - 足迹时间轴导航
 - 动态图例说明
 
-## 部署到 GitHub Pages
-
-### 方法一：手动部署
-
-1. **创建 GitHub 仓库**
-   - 登录 GitHub，点击右上角 "+" → "New repository"
-   - 填写仓库名称（如 `gis-portfolio`）
-   - 选择 Public，点击 "Create repository"
-
-2. **上传文件**
-   ```bash
-   # 在项目文件夹中打开终端
-   git init
-   git add .
-   git commit -m "Initial commit"
-   git branch -M main
-   git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPO.git
-   git push -u origin main
-   ```
-
-3. **启用 GitHub Pages**
-   - 进入仓库 → Settings → Pages
-   - Source: 选择 "Deploy from a branch"
-   - Branch: 选择 "main" 和 "/ (root)"
-   - 点击 Save
-
-4. **访问你的网站**
-   - 等待 1-2 分钟
-   - 访问 `https://YOUR_USERNAME.github.io/YOUR_REPO/`
-
-### 方法二：使用 GitHub Desktop
-
-1. 下载安装 [GitHub Desktop](https://desktop.github.com/)
-2. 登录 GitHub 账号
-3. File → Add Local Repository → 选择项目文件夹
-4. Publish repository 到 GitHub
-5. 按上述步骤启用 GitHub Pages
-
 ## 技术栈
 
 - **前端框架**: 原生 HTML/CSS/JavaScript
-- **地图库**: Leaflet 1.9.4
+- **地图库**: Leaflet 1.9.4 / MapLibre GL JS 4.1.0
 - **底图服务**: OpenStreetMap, Esri World Imagery, Stamen Terrain
 - **数据格式**: GeoJSON
 - **存储**: LocalStorage（书签、标注）
+
+## 访问地址
+
+**在线预览**: https://ddk-studo.github.io/gis-portfolio/
 
 ## 浏览器兼容
 
@@ -94,7 +60,3 @@
 ## License
 
 MIT License
-
----
-
-**访问演示**: https://your-username.github.io/your-repo/
